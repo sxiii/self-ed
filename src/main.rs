@@ -66,6 +66,12 @@ enum Cmd {
     Dataset,
     /// Build a DPO/ORPO preference dataset (chosen=passed, rejected=failed)
     PrefDataset,
+    /// Generate N fresh holdout tasks from the teacher (clean eval set,
+    /// never admitted to training)
+    GenHoldout {
+        #[arg(long, default_value = "20")]
+        n: u32,
+    },
     /// Build dataset + run one QLoRA job
     Train {
         /// Train on preference pairs (DPO/ORPO) instead of SFT
@@ -182,6 +188,11 @@ fn main() -> Result<()> {
             let store = store::Store::open(&cfg.paths.db)?;
             let (version, path, n) = curator::build_preference_dataset(&store, &cfg)?;
             println!("preference dataset {version}: {n} pairs -> {path}");
+        }
+        Cmd::GenHoldout { n } => {
+            let store = store::Store::open(&cfg.paths.db)?;
+            let admitted = generator::generate_holdout(&store, &cfg, n)?;
+            println!("gen-holdout: {admitted} fresh holdout tasks admitted");
         }
         Cmd::Gate { candidate } => {
             let store = store::Store::open(&cfg.paths.db)?;

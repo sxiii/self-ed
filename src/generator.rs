@@ -151,6 +151,101 @@ pub fn generate_tasks(store: &Store, cfg: &Config) -> Result<u32> {
     Ok(admitted)
 }
 
+/// Generate `n` fresh holdout tasks from the teacher (verifier-first).
+///
+/// These get `eval_split='holdout'` and provenance `holdout_gen`, so the
+/// curator never admits them to the training pool — they form a clean eval set
+/// that no model version has trained on. Needed because the old 8-task holdout
+/// leaked into dpref_v1 (see curator holdout filter), contaminating m_v3.
+pub fn generate_holdout(store: &Store, cfg: &Config, n: u32) -> Result<u32> {
+    let workdir = &cfg.paths.workdir;
+    let Some(teacher) = engine::teacher(cfg) else {
+        anyhow::bail!("teacher not configured (set teacher.enabled + teacher.url)");
+    };
+    let focus = store
+        .get_state("gen_focus")
+        .ok()
+        .flatten()
+        .unwrap_or_else(|| {
+            "rust_code, ownership, traits, error handling, \
+ iterators, concurrency basics"
+                .into()
+        });
+
+    let mut admitted = 0u32;
+    let mut attempts = 0u32;
+    // Bounded retries: a malformed/rejected generation costs one attempt.
+    while admitted < n && attempts < n * 6 {
+        attempts += 1;
+        let prompt = format!("Focus area: {focus}. Generate one new task.");
+        let raw = match teacher.chat(
+            serde_json::json!([
+                {"role": "system", "content": GEN_SYSTEM},
+                {"role": "user", "content": prompt},
+            ]),
+            1.0,
+            cfg.solver.max_tokens.max(2048),
+        ) {
+            Ok(r) => r.text,
+            Err(e) => {
+                eprintln!("gen-holdout: teacher error (attempt {attempts}): {e:#}");
+                continue;
+            }
+        };
+        let Some(t) = parse_task(&raw) else { continue };
+        let task = TaskIn {
+            task_id: None,
+            domain: t
+                .get("domain")
+                .and_then(Value::as_str)
+                .unwrap_or("rust_code")
+                .to_string(),
+            difficulty: t.get("difficulty").and_then(Value::as_i64).unwrap_or(2),
+            provenance: "holdout_gen".into(),
+            eval_split: Some("holdout".into()),
+            prompt: t["prompt"].as_str().unwrap_or_default().to_string(),
+            verifier: VerifierSpec {
+                kind: "cargo_test".into(),
+                tests: t["tests"]
+                    .as_array()
+                    .map(|a| {
+                        a.iter()
+                            .filter_map(|v| v.as_str())
+                            .map(String::from)
+                            .collect()
+                    })
+                    .unwrap_or_default(),
+                reference: t["reference_solution"].as_str().map(String::from),
+                timeout_s: Some(cfg.verification.cargo_test_timeout_s),
+                extra_deps: None,
+                mem_limit: None,
+                offline: false,
+                required_facts: Vec::new(),
+                mode: None,
+                package_name: None,
+                include_ignored: false,
+                edition: None,
+            },
+            source_url: None,
+        };
+        if task.prompt.is_empty()
+            || task.verifier.tests.is_empty()
+            || task.verifier.reference.is_none()
+        {
+            continue;
+        }
+        // Verifier-first: only admit tasks whose reference passes the tests.
+        let res = verify_admission(&task, cfg, workdir);
+        if !res.passed {
+            continue;
+        }
+        store.add_task(&task)?;
+        admitted += 1;
+        eprintln!("gen-holdout: {admitted}/{n} admitted (attempt {attempts})");
+    }
+    Ok(admitted)
+}
+
 fn quota_allows(store: &Store, name: &str, limit: i64) -> Result<bool> {
     let key = format!("gen_{name}_{}", day_index());
     Ok(store.get_state_i64(&key)? < limit)

@@ -1,0 +1,11 @@
+# Eval-only override: reduce variance for a fair base-vs-candidate comparison.
+# Merged over configs/default.yaml; passed via `-c configs/override-eval.yaml`.
+solver:
+  samples_per_task: 2
+  temperature: 0.3
+
+verification:
+  # laptop: native backend, bounded memory (same as override-laptop)
+  backend: native
+  cargo_jobs: 2
+  rustflags: "-C debuginfo=0 -C codegen-units=4"
