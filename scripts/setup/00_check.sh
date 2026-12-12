@@ -13,13 +13,24 @@ echo "== Host check (target: gfx1100 / RX 7900 XTX) =="
 
 # ROCm + GPU
 if command -v rocminfo >/dev/null 2>&1; then
-  if rocminfo 2>/dev/null | grep -q "gfx1100"; then
+  # NOTE: no `grep -q` here — with pipefail, grep -q exits early and
+  # SIGPIPEs rocminfo, making the pipeline fail even on a match.
+  if rocminfo 2>/dev/null | grep "gfx1100" >/dev/null; then
     ok "ROCm present, gfx1100 visible"
   else
     warn "ROCm present but gfx1100 not listed (needed for HIP builds)"
   fi
 else
   bad "rocminfo not found — install ROCm (blocks: 10_build_llama HIP, 50 trainer)"
+fi
+
+# KFD + render node access (needed by HIP runtime)
+if [[ -e /dev/kfd ]] && ls /dev/dri/renderD* >/dev/null 2>&1; then
+  ok "/dev/kfd + render node present"
+elif [[ -e /dev/kfd ]]; then
+  warn "/dev/kfd present but no /dev/dri/renderD* node — check render group"
+else
+  bad "/dev/kfd missing — amdgpu kernel module not loaded"
 fi
 
 # Toolchain

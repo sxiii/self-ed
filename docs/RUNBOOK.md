@@ -37,9 +37,13 @@ Manual instructions for each step follow, if you prefer doing it by hand.
 ```bash
 cargo build --release          # single binary, no Python needed
 # ROCm pytorch + LLaMA-Factory are needed ONLY for the training step:
-uv pip install torch --index-url https://download.pytorch.org/whl/rocm6.1
+uv pip install torch --index-url https://download.pytorch.org/whl/rocm7.2
 uv pip install "llamafactory[torch,metrics]"
 ```
+
+Pick the wheel index matching (or just below) your system ROCm; verify with
+`python -c "import torch; print(torch.cuda.is_available())"`. Or just run
+`scripts/setup/50_install_trainer.sh`, which handles the venv and the check.
 
 The harness itself is pure Rust; Python exists on the box solely as the
 external `llamafactory-cli` training tool (like docker and llama.cpp).

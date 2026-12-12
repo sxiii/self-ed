@@ -6,7 +6,10 @@ set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/env.sh"
 
 VENV="$SELFED_DIR/.venv-trainer"
-ROCm_INDEX="${ROCm_INDEX:-https://download.pytorch.org/whl/rocm6.2}"
+# Latest PyTorch ROCm wheel index. If your system ROCm is much newer (e.g.
+# 10.x) and the availability check below fails, try an older index
+# (rocm7.1/7.0/6.4...) — HIP runtime is usually backward compatible.
+ROCm_INDEX="${ROCm_INDEX:-https://download.pytorch.org/whl/rocm7.2}"
 
 command -v python3 >/dev/null 2>&1 || die "python3 missing"
 if ! command -v uv >/dev/null 2>&1; then
