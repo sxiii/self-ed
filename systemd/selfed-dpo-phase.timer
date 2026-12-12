@@ -1,0 +1,9 @@
+[Unit]
+Description=Trigger self-ed DPO/ORPO phase once at 15:25
+
+[Timer]
+OnCalendar=2026-12-12 15:25:00
+Persistent=false
+
+[Install]
+WantedBy=timers.target

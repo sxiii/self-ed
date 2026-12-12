@@ -1,7 +1,6 @@
 training:
   config: configs/training/qlora_3070l.yaml
+  train_every_iters: 5
 
 verification:
-  # laptop dev box: no sandbox image; native backend (unsandboxed, trusted
-  # tasks only: seed/exercism/external-verified + teacher-generated)
   backend: native
