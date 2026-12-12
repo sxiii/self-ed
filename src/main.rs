@@ -64,8 +64,14 @@ enum Cmd {
     Curate,
     /// Curate + build the training dataset (without launching training)
     Dataset,
+    /// Build a DPO/ORPO preference dataset (chosen=passed, rejected=failed)
+    PrefDataset,
     /// Build dataset + run one QLoRA job
-    Train,
+    Train {
+        /// Train on preference pairs (DPO/ORPO) instead of SFT
+        #[arg(long)]
+        pref: bool,
+    },
     /// Run the evaluation gate on a candidate
     Gate {
         #[arg(long)]
@@ -167,10 +173,15 @@ fn main() -> Result<()> {
             let (version, path, n) = curator::build_dataset(&store, &cfg)?;
             println!("dataset {version}: {n} examples -> {path}");
         }
-        Cmd::Train => {
+        Cmd::Train { pref } => {
             let store = store::Store::open(&cfg.paths.db)?;
-            let meta = trainer::train(&store, &cfg, None)?;
+            let meta = trainer::train(&store, &cfg, None, pref)?;
             println!("{}", serde_json::to_string_pretty(&meta)?);
+        }
+        Cmd::PrefDataset => {
+            let store = store::Store::open(&cfg.paths.db)?;
+            let (version, path, n) = curator::build_preference_dataset(&store, &cfg)?;
+            println!("preference dataset {version}: {n} pairs -> {path}");
         }
         Cmd::Gate { candidate } => {
             let store = store::Store::open(&cfg.paths.db)?;

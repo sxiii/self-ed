@@ -9,7 +9,7 @@ use anyhow::{Context, Result};
 use serde_json::json;
 
 use crate::config::Config;
-use crate::curator::{build_dataset, curate};
+use crate::curator::{build_dataset, build_preference_dataset, curate};
 use crate::store::Store;
 
 pub fn prepare_dataset(store: &Store, cfg: &Config) -> Result<(String, String, i64)> {
@@ -21,6 +21,7 @@ pub fn train(
     store: &Store,
     cfg: &Config,
     dataset_version: Option<&str>,
+    pref: bool,
 ) -> Result<serde_json::Value> {
     let (dataset_version, ds_path, n) = match dataset_version {
         Some(v) => {
@@ -30,7 +31,13 @@ pub fn train(
             }
             (v.to_string(), path, n)
         }
-        None => prepare_dataset(store, cfg)?,
+        None => {
+            if pref {
+                build_preference_dataset(store, cfg)?
+            } else {
+                prepare_dataset(store, cfg)?
+            }
+        }
     };
 
     let parent = store.current_version()?;
@@ -53,6 +60,18 @@ pub fn train(
             serde_yaml::Value::String("dataset_dir".into()),
             serde_yaml::Value::String(format!("{}/lf-data", cfg.paths.workdir)),
         );
+        if pref {
+            // SFT base config -> preference training. ORPO needs no reference
+            // model, which is what makes it fit an 8 GB student GPU.
+            m.insert(serde_yaml::Value::String("stage".into()), "dpo".into());
+            m.insert(serde_yaml::Value::String("pref_loss".into()), "orpo".into());
+            m.insert(serde_yaml::Value::String("pref_beta".into()), 0.1.into());
+            m.insert(serde_yaml::Value::String("dataset".into()), "selfed_pref".into());
+            m.insert(
+                serde_yaml::Value::String("learning_rate".into()),
+                1.0e-5.into(),
+            );
+        }
     }
     let cfg_path = format!("{}/lf_{new_version}.yaml", cfg.paths.workdir);
     std::fs::create_dir_all(&cfg.paths.workdir)?;
@@ -71,17 +90,23 @@ pub fn train(
     std::fs::copy(&ds_path, data_dir.join(&file_name))
         .with_context(|| format!("copying dataset into {}/lf-data", cfg.paths.workdir))?;
     // build_dataset emits sharegpt records: {"conversations": [{"from": "human"|"gpt", "value": ...}]}
-    let info = json!({"selfed_pool": {
-        "file_name": file_name,
-        "formatting": "sharegpt",
-        "columns": {"messages": "conversations"},
-        "tags": {
-            "role_tag": "from",
-            "content_tag": "value",
-            "user_tag": "human",
-            "assistant_tag": "gpt"
-        }
-    }});
+    // preference records are alpaca-style {prompt, chosen, rejected}; LLaMA-Factory
+    // loads them under stage="rm", hence ranking=true.
+    let info = if pref {
+        json!({"selfed_pref": {"file_name": file_name, "ranking": true}})
+    } else {
+        json!({"selfed_pool": {
+            "file_name": file_name,
+            "formatting": "sharegpt",
+            "columns": {"messages": "conversations"},
+            "tags": {
+                "role_tag": "from",
+                "content_tag": "value",
+                "user_tag": "human",
+                "assistant_tag": "gpt"
+            }
+        }})
+    };
     std::fs::write(
         data_dir.join("dataset_info.json"),
         serde_json::to_string_pretty(&info)?,

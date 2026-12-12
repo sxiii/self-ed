@@ -108,7 +108,7 @@ impl Loop {
             // 3. Training trigger.
             if self.cfg.training.enabled && idx.is_multiple_of(train_every) && !train_paused {
                 eprintln!("training trigger at iter {idx}");
-                match train(&self.store, &self.cfg, None) {
+                match train(&self.store, &self.cfg, None, false) {
                     Ok(_) => {
                         summary.trained = true;
                         self.store.set_state("train_failures", "0")?;

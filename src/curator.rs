@@ -225,6 +225,72 @@ fn json_conversation(prompt: &str, completion: &str) -> serde_json::Value {
         ]
     })
 }
+
+/// Preference dataset for DPO/ORPO: per task, pair a passing completion
+/// (chosen) with a failing one (rejected) from the curated pool. Failed
+/// samples stop being waste — they become the negative half of the signal.
+pub fn build_preference_dataset(store: &Store, cfg: &Config) -> Result<(String, String, i64)> {
+    // All verified trajectories (passed or not): the `passed` flag is the
+    // verifier's ground truth, so failures are valid "rejected" halves even
+    // though the curator only marks passes for the SFT pool.
+    let mut stmt = store.db.prepare(
+        "SELECT t.task_id, t.passed, t.completion FROM trajectories t \
+         JOIN tasks d ON t.task_id = d.task_id \
+         WHERE t.completion != '' ORDER BY t.task_id, t.id",
+    )?;
+    let rows: Vec<(String, bool, String)> = stmt
+        .query_map([], |r| {
+            Ok((r.get(0)?, r.get::<_, i32>(1)? != 0, r.get::<_, String>(2)?))
+        })?
+        .filter_map(|r| r.ok())
+        .collect();
+
+    let mut passed: std::collections::BTreeMap<String, Vec<String>> = Default::default();
+    let mut failed: std::collections::BTreeMap<String, Vec<String>> = Default::default();
+    for (task_id, ok, completion) in &rows {
+        if *ok {
+            passed.entry(task_id.clone()).or_default().push(completion.clone());
+        } else {
+            failed.entry(task_id.clone()).or_default().push(completion.clone());
+        }
+    }
+
+    let mut examples: Vec<serde_json::Value> = Vec::new();
+    let mut task_ids: std::collections::BTreeSet<String> = Default::default();
+    for (task_id, pos) in &passed {
+        let Some(neg) = failed.get(task_id) else { continue };
+        let Some(prompt) = store.task_prompt(task_id)? else { continue };
+        for (i, p) in pos.iter().enumerate() {
+            let n = &neg[i.min(neg.len() - 1)];
+            if p == n {
+                continue; // degenerate pair
+            }
+            examples.push(serde_json::json!({
+                "prompt": prompt,
+                "chosen": p,
+                "rejected": n,
+            }));
+            task_ids.insert(task_id.clone());
+        }
+    }
+
+    let version = store.next_version_id("dpref_")?;
+    let path = format!("{}/{}.jsonl", cfg.paths.workdir, version);
+    let mut file = std::fs::File::create(&path)?;
+    use std::io::Write;
+    for ex in &examples {
+        writeln!(file, "{}", serde_json::to_string(ex)?)?;
+    }
+    let ids: Vec<String> = task_ids.into_iter().collect();
+    store.add_dataset(&version, &path, examples.len() as i64, 0.0, &ids)?;
+    eprintln!(
+        "curator: preference dataset {version}: {} pairs from {} tasks -> {}",
+        examples.len(),
+        ids.len(),
+        path
+    );
+    Ok((version, path, examples.len() as i64))
+}
 #[cfg(test)]
 mod tests {
     use super::*;
