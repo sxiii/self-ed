@@ -109,6 +109,15 @@ teacher:                     # MAD-Engine on the XTX, same host as harness
 The generator uses the teacher first (external APIs remain the fallback).
 Check both endpoints with `selfed status`.
 
+**ASUS ROG Strix G15 (G713QR) student-host gotcha:** the EC can cap the dGPU
+at 30 W (SM stuck ~210 MHz, ~12 tok/s; `nvidia-smi` shows `SW Power Cap:
+Active`, and `-pl` is rejected). Fix: press **Fn+F5** until the GPU mode is
+Performance (fans/lights cycle through Silent/Performance/Turbo), enable
+`nvidia-powerd`, and keep `powerprofilesctl` on `performance`. After the fix
+the same student runs ~80 tok/s on the 3070 Mobile. Vulkan backend is
+sufficient on this laptop (no CUDA toolkit needed); llama.cpp was built with
+`-DGGML_VULKAN=ON` against a locally installed SPIRV-Headers.
+
 Recommended starters:
 - Student: `Qwen3-4B-Instruct-2507` IQ4_XS (GGUF, laptop) + base safetensors
   `Qwen/Qwen3-4B-Instruct-2507` for QLoRA (template `qwen3` in LLaMA-Factory).
