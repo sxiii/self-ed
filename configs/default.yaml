@@ -18,7 +18,7 @@ teacher:                           # big local model for task generation
   # MAD-Engine serving Qwen4-35B-A3B (~300 tok/s on the XTX). Runs on the
   # same host as the harness; the student engine may live elsewhere.
   enabled: true
-  url: http://127.0.0.1:18090
+  url: http://192.168.10.99:18090
   api_key: ""
   daily_limit: 2000                # local model, no external quota costs
 
