@@ -61,8 +61,27 @@ pub fn train(
     // Write dataset_info.json for LLaMA-Factory.
     let data_dir = Path::new(&cfg.paths.workdir).join("lf-data");
     std::fs::create_dir_all(&data_dir)?;
-    let info = json!({"selfed_pool": {"file_name": Path::new(&ds_path)
-        .file_name().unwrap_or_default().to_string_lossy()}});
+    let file_name = Path::new(&ds_path)
+        .file_name()
+        .unwrap_or_default()
+        .to_string_lossy()
+        .to_string();
+    // LLaMA-Factory resolves file_name relative to dataset_dir; make sure the
+    // dataset actually lives there (build_dataset writes it into workdir root).
+    std::fs::copy(&ds_path, data_dir.join(&file_name))
+        .with_context(|| format!("copying dataset into {}/lf-data", cfg.paths.workdir))?;
+    // build_dataset emits sharegpt records: {"conversations": [{"from": "human"|"gpt", "value": ...}]}
+    let info = json!({"selfed_pool": {
+        "file_name": file_name,
+        "formatting": "sharegpt",
+        "columns": {"messages": "conversations"},
+        "tags": {
+            "role_tag": "from",
+            "content_tag": "value",
+            "user_tag": "human",
+            "assistant_tag": "gpt"
+        }
+    }});
     std::fs::write(
         data_dir.join("dataset_info.json"),
         serde_json::to_string_pretty(&info)?,

@@ -10,7 +10,7 @@ lora_rank: 16
 lora_alpha: 32
 lora_target: all
 quantization_bit: 4
-quantization_method: bitsandbytes
+quantization_method: bnb
 quantization_type: nf4
 double_quantization: true
 bf16: true

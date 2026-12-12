@@ -1,0 +1,2 @@
+training:
+  config: configs/training/qlora_3070l.yaml
