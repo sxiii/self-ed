@@ -51,11 +51,13 @@ pub fn curate(store: &Store, cfg: &Config) -> Result<Vec<i64>> {
     let min_rate = cfg.curator.min_pass_rate;
     let max_rate = cfg.curator.max_pass_rate;
 
-    // Candidate tasks: active tasks with >=1 passing trajectory.
+    // Candidate tasks: active tasks with >=1 passing trajectory. Holdout tasks
+    // are excluded — their eval trajectories must never enter the training pool
+    // (otherwise evaluation leaks into training and the comparison is biased).
     let mut stmt = store.db.prepare(
         "SELECT DISTINCT t.task_id FROM tasks t \
          JOIN trajectories tr ON tr.task_id = t.task_id \
-         WHERE t.status='active' AND tr.passed=1",
+         WHERE t.status='active' AND tr.passed=1 AND t.eval_split IS NOT 'holdout'",
     )?;
     let task_ids: Vec<String> = stmt
         .query_map([], |r| r.get(0))?
@@ -232,11 +234,13 @@ fn json_conversation(prompt: &str, completion: &str) -> serde_json::Value {
 pub fn build_preference_dataset(store: &Store, cfg: &Config) -> Result<(String, String, i64)> {
     // All verified trajectories (passed or not): the `passed` flag is the
     // verifier's ground truth, so failures are valid "rejected" halves even
-    // though the curator only marks passes for the SFT pool.
+    // though the curator only marks passes for the SFT pool. Holdout tasks are
+    // excluded so eval trajectories never leak into preference training.
     let mut stmt = store.db.prepare(
         "SELECT t.task_id, t.passed, t.completion FROM trajectories t \
          JOIN tasks d ON t.task_id = d.task_id \
-         WHERE t.completion != '' ORDER BY t.task_id, t.id",
+         WHERE t.completion != '' AND d.eval_split IS NOT 'holdout' \
+         ORDER BY t.task_id, t.id",
     )?;
     let rows: Vec<(String, bool, String)> = stmt
         .query_map([], |r| {
