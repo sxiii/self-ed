@@ -23,14 +23,26 @@ if [[ ! -d "$VENV" ]]; then
   uv venv "$VENV" --python 3.11 || uv venv "$VENV"
 fi
 
-log "installing ROCm torch ($ROCm_INDEX) + LLaMA-Factory..."
+log "installing ROCm torch ($ROCm_INDEX)..."
 VIRTUAL_ENV="$VENV" uv pip install torch --index-url "$ROCm_INDEX"
-VIRTUAL_ENV="$VENV" uv pip install "llamafactory[torch,metrics]"
+# NOTE: recent llamafactory releases dropped the old [torch,metrics] extras;
+# install plain (torch comes from the step above).
+log "installing LLaMA-Factory..."
+VIRTUAL_ENV="$VENV" uv pip install llamafactory
 
-log "verifying import..."
-"$VENV/bin/python" -c "import torch; print('torch', torch.__version__,
-'hip:', torch.version.hip); assert torch.cuda.is_available(),
-'ROCm torch cannot see the GPU'" || die "torch cannot see the GPU — check ROCm install"
+log "verifying import + GPU visibility..."
+"$VENV/bin/python" - <<'PYEOF'
+import sys
+import torch
+print("torch", torch.__version__, "| hip:", torch.version.hip)
+if not torch.cuda.is_available():
+    print("FAIL: torch.cuda.is_available() == False", file=sys.stderr)
+    sys.exit(1)
+print("GPU OK:", torch.cuda.get_device_name(0))
+x = torch.randn(64, 64, device="cuda")
+assert (x @ x).sum().isfinite()
+print("matmul on GPU OK")
+PYEOF
 
 log "sanity: llamafactory-cli"
 "$VENV/bin/llamafactory-cli" version 2>/dev/null || true
