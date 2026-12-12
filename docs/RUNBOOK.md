@@ -13,7 +13,7 @@ scripts/setup/00_check.sh        # host readiness report (ROCm, disk, docker...)
 scripts/setup/all.sh             # full pipeline: check -> llama.cpp -> models
                                  #   -> sandbox image -> seed tasks
 scripts/setup/all.sh --trainer   # + ROCm torch + LLaMA-Factory (training step)
-scripts/setup/all.sh --student --hf-base   # + 3B student & safetensors base
+scripts/setup/all.sh --student --hf-base   # + 4B student & safetensors base
 scripts/run_server.sh            # start llama-server (recommended flags)
 scripts/run_server.sh --vulkan   # Vulkan backend for A/B
 scripts/update.sh [--llama] [--sandbox]    # update self-ed / llama.cpp / image
@@ -93,8 +93,8 @@ curl -s localhost:18095/v1/chat/completions -d '{"messages":[{"role":"user","con
 
 The XTX (24 GB) is fully occupied by MAD-Engine serving Qwen4-35B-A3B
 (~300 tok/s, port 18090). The small student does not fit alongside it, so run
-the student on a second device — e.g. a laptop with an RTX 3070 8 GB:
-Qwen2.5-Coder-3B Q4_K_M (~2.3 GB) + 32K KV q8 (~1.5 GB) fits easily.
+the student on a second device — e.g. a laptop with an RTX 3070 Mobile 8 GB:
+Qwen3-4B-Instruct-2507 IQ4_XS (~2.3 GB) + 32K KV q8 (~1.5 GB) fits easily.
 
 In `configs/default.yaml` (or the host override):
 
@@ -109,10 +109,11 @@ teacher:                     # MAD-Engine on the XTX, same host as harness
 The generator uses the teacher first (external APIs remain the fallback).
 Check both endpoints with `selfed status`.
 
-Recommended starters (all fit 24 GB with LoRA training headroom in 4-bit):
-- Solver/candidate: `Qwen2.5-Coder-7B-Instruct` Q4_K_M (GGUF) + base safetensors
-  copy for QLoRA (HF repo of the same model).
-- Speed-track student: `Qwen2.5-Coder-1.5B` / `3B`.
+Recommended starters:
+- Student: `Qwen3-4B-Instruct-2507` IQ4_XS (GGUF, laptop) + base safetensors
+  `Qwen/Qwen3-4B-Instruct-2507` for QLoRA (template `qwen3` in LLaMA-Factory).
+- Teacher: MAD-Engine + Qwen4-35B-A3B (see section above).
+- Legacy (pre-MAD): `Qwen2.5-Coder-7B-Instruct` Q4_K_M solver on the XTX.
 
 ## 3. Configure
 

@@ -2,7 +2,7 @@
 # Consumed by `selfed train`, which shells out to `llamafactory-cli train`.
 # Paths with {dataset} / {output_dir} are substituted at launch time.
 
-model_name_or_path: models/base-hf        # safetensors base (e.g. Qwen2.5-Coder-7B-Instruct)
+model_name_or_path: models/base-hf        # safetensors base: Qwen3-4B-Instruct-2507
 stage: sft
 do_train: true
 finetuning_type: lora
@@ -16,7 +16,7 @@ double_quantization: true
 bf16: true
 
 dataset: selfed_pool
-template: qwen                            # match your base model
+template: qwen3                           # LLaMA-Factory template for Qwen3
 dataset_dir: runs/lf-data
 
 cutoff_len: 3072

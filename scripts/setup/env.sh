@@ -10,16 +10,18 @@ LLAMA_DIR="${LLAMA_DIR:-$HOME/projects/llama.cpp}"
 MODELS_DIR="${MODELS_DIR:-$SELFED_DIR/models}"
 
 # --- Models (HuggingFace) ---------------------------------------------------
-# Solver/candidate: 7-8B class, Q4_K_M GGUF for inference
+# Legacy solver/candidate GGUF (XTX-hosted, pre-MAD-Engine setup; optional now
+# that the teacher is MAD-Engine + Qwen4-35B-A3B)
 GGUF_REPO="${GGUF_REPO:-Qwen/Qwen2.5-Coder-7B-Instruct-GGUF}"
 GGUF_FILE="${GGUF_FILE:-qwen2.5-coder-7b-instruct-q4_k_m.gguf}"
 
-# Speed-track student: <=3B for 400+ tok/s (optional)
-STUDENT_GGUF_REPO="${STUDENT_GGUF_REPO:-Qwen/Qwen2.5-Coder-3B-Instruct-GGUF}"
-STUDENT_GGUF_FILE="${STUDENT_GGUF_FILE:-qwen2.5-coder-3b-instruct-q4_k_m.gguf}"
+# Student: Qwen3-4B-Instruct-2507 IQ4_XS (2.3 GB) — served on the laptop
+# (RTX 3070 Mobile 8 GB) with 32K KV q8 while the XTX runs the teacher.
+STUDENT_GGUF_REPO="${STUDENT_GGUF_REPO:-unsloth/Qwen3-4B-Instruct-2507-GGUF}"
+STUDENT_GGUF_FILE="${STUDENT_GGUF_FILE:-Qwen3-4B-Instruct-2507-IQ4_XS.gguf}"
 
-# QLoRA base in safetensors (optional; needed only for training)
-HF_BASE_REPO="${HF_BASE_REPO:-Qwen/Qwen2.5-Coder-7B-Instruct}"
+# QLoRA base in safetensors — must match the student family (Qwen3)
+HF_BASE_REPO="${HF_BASE_REPO:-Qwen/Qwen3-4B-Instruct-2507}"
 
 # --- llama.cpp build ---------------------------------------------------------
 GPU_TARGET="${GPU_TARGET:-gfx1100}"          # 7900 XTX
