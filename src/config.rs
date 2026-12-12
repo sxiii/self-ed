@@ -130,6 +130,14 @@ pub struct VerificationCfg {
     /// docker | native | auto (docker if available, else native with warning).
     /// native is a dev fallback without sandboxing; use docker in production.
     pub backend: String,
+    /// Parallel rustc jobs for native `cargo test`. Each job can spike RAM,
+    /// so keep this low on memory-constrained hosts (the overnight freeze was
+    /// cargo 16-way parallelism + llama-server + desktop apps thrashing swap).
+    pub cargo_jobs: u32,
+    /// Extra RUSTFLAGS for native verification. debuginfo=0 and few codegen
+    /// units cut per-crate memory and build time; pass/fail needs neither
+    /// debug symbols nor max codegen parallelism.
+    pub rustflags: String,
 }
 
 impl Default for VerificationCfg {
@@ -140,6 +148,8 @@ impl Default for VerificationCfg {
             run_clippy: true,
             allow_reference_llm: false,
             backend: "auto".into(),
+            cargo_jobs: 4,
+            rustflags: "-C debuginfo=0 -C codegen-units=8".into(),
         }
     }
 }

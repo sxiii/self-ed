@@ -3,4 +3,10 @@ training:
   train_every_iters: 5
 
 verification:
+  # laptop dev box: no sandbox image; native backend (unsandboxed, trusted
+  # tasks only: seed/exercism/external-verified + teacher-generated)
   backend: native
+  # 15 GB RAM laptop: cap cargo parallelism + trim codegen so the verifier
+  # can't spike into swap (the overnight freeze was 16-way cargo + server).
+  cargo_jobs: 2
+  rustflags: "-C debuginfo=0 -C codegen-units=4"

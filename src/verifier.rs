@@ -178,8 +178,10 @@ fn verify_cargo(
             run_with_timeout("docker", &args, timeout)
         }
         _ => {
-            // native: unsandboxed dev fallback
-            let mut args: Vec<&str> = vec!["test"];
+            // native: unsandboxed dev fallback. Cap parallelism and trim
+            // codegen to keep RAM bounded on memory-constrained hosts.
+            let jobs = cfg.verification.cargo_jobs.to_string();
+            let mut args: Vec<&str> = vec!["test", "--jobs", jobs.as_str()];
             if spec.include_ignored {
                 args.push("--");
                 args.push("--include-ignored");
@@ -190,6 +192,9 @@ fn verify_cargo(
                 .stdin(Stdio::null())
                 .stdout(Stdio::piped())
                 .stderr(Stdio::piped());
+            if !cfg.verification.rustflags.trim().is_empty() {
+                cmd.env("RUSTFLAGS", cfg.verification.rustflags.trim());
+            }
             run_cmd_with_timeout(cmd, timeout)
         }
     };

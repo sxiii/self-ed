@@ -9,6 +9,11 @@ WorkingDirectory=%h/projects/self-ed
 ExecStart=%h/projects/self-ed/scripts/overnight.sh
 Restart=on-failure
 RestartSec=60
+# Backstop against the swap-thrash freeze: this cgroup holds llama-server +
+# loop + cargo verification. Throttle (not kill) if it ever runs away, leaving
+# ~5G for the rest of the desktop. Legitimate load is ~6-7G, so this only
+# bites on pathological spikes.
+MemoryHigh=10G
 
 [Install]
 WantedBy=default.target
