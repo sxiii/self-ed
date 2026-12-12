@@ -1,0 +1,14 @@
+[Unit]
+Description=self-ed overnight self-improvement run
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=%h/projects/self-ed
+ExecStart=%h/projects/self-ed/scripts/overnight.sh
+Restart=on-failure
+RestartSec=60
+
+[Install]
+WantedBy=default.target

@@ -40,6 +40,11 @@ enum Cmd {
         #[arg(long)]
         exercism: bool,
     },
+    /// Import tasks from a JSONL file (one TaskIn per line; verifier-first)
+    Import {
+        /// Path to JSONL file
+        path: String,
+    },
     /// Run the autonomous loop (generate -> solve -> verify -> [train -> gate])
     Loop {
         /// Wall-clock budget for this run (seconds)
@@ -105,6 +110,38 @@ fn main() -> Result<()> {
                 total += seed::seed_exercism(&store, &cfg)?;
             }
             println!("seeded {total} tasks");
+        }
+        Cmd::Import { path } => {
+            let store = store::Store::open(&cfg.paths.db)?;
+            let text = std::fs::read_to_string(&path)?;
+            let mut imported = 0u32;
+            let mut rejected = 0u32;
+            for (i, line) in text.lines().enumerate() {
+                let line = line.trim();
+                if line.is_empty() || line.starts_with('#') {
+                    continue;
+                }
+                let task: types::TaskIn = match serde_json::from_str(line) {
+                    Ok(t) => t,
+                    Err(e) => {
+                        eprintln!("import: line {} skipped: {e}", i + 1);
+                        rejected += 1;
+                        continue;
+                    }
+                };
+                // Verifier-first: admit only if the reference solution passes.
+                let res = verifier::verify_admission(&task, &cfg, &cfg.paths.workdir);
+                if res.passed {
+                    store.add_task(&task)?;
+                    imported += 1;
+                } else {
+                    rejected += 1;
+                }
+                if (imported + rejected) % 10 == 0 {
+                    eprintln!("import: {imported} admitted, {rejected} rejected");
+                }
+            }
+            println!("import: {imported} admitted, {rejected} rejected");
         }
         Cmd::Loop { time_budget } => {
             let mut l = loop_runner::Loop::new(cfg)?;

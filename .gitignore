@@ -34,3 +34,6 @@ __pycache__/
 
 # setup local overrides
 scripts/setup/env.local.sh
+
+# external datasets (large parquet)
+data/external/
