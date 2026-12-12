@@ -43,16 +43,22 @@ A human reviews daily/weekly reports; no manual step is required to advance.
 ## Quick start (on the XTX machine)
 
 ```bash
+# one-shot (idempotent; see docs/RUNBOOK.md for manual steps):
+scripts/setup/all.sh --trainer
+
+# or manually:
 cargo build --release
-docker build -t rust:1-sandbox -f scripts/sandbox.Dockerfile scripts/
-
-# seed tasks + baseline eval (needs llama-server running; see RUNBOOK)
-./target/release/selfed seed
+scripts/setup/30_build_sandbox.sh
+scripts/setup/20_download_models.sh
+scripts/run_server.sh                      # in one terminal
+./target/release/selfed seed --exercism
 ./target/release/selfed eval --suite holdout_rust
-
-# autonomous loop
 ./target/release/selfed loop --time-budget 6h
-# or fully automatic:
+```
+
+Fully automatic scheduling (daily):
+
+```bash
 cp systemd/*.timer systemd/*.service ~/.config/systemd/user/
 systemctl --user enable --now selfed-loop.timer
 ```

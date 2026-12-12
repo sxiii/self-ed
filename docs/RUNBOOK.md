@@ -3,6 +3,27 @@
 This repo was developed on a different box; everything below targets the
 XTX host.
 
+## Fast path: setup scripts
+
+All setup steps are idempotent scripts under `scripts/` — safe to re-run for
+updates or fresh machines:
+
+```bash
+scripts/setup/00_check.sh        # host readiness report (ROCm, disk, docker...)
+scripts/setup/all.sh             # full pipeline: check -> llama.cpp -> models
+                                 #   -> sandbox image -> seed tasks
+scripts/setup/all.sh --trainer   # + ROCm torch + LLaMA-Factory (training step)
+scripts/setup/all.sh --student --hf-base   # + 3B student & safetensors base
+scripts/run_server.sh            # start llama-server (recommended flags)
+scripts/run_server.sh --vulkan   # Vulkan backend for A/B
+scripts/update.sh [--llama] [--sandbox]    # update self-ed / llama.cpp / image
+```
+
+Config: `scripts/setup/env.sh` (models, paths, GPU target); override locally
+via `scripts/setup/env.local.sh` (gitignored).
+
+Manual instructions for each step follow, if you prefer doing it by hand.
+
 ## 0. Host prerequisites
 
 - Linux + ROCm (6.1+ recommended; check `rocminfo` sees gfx1100).
@@ -96,6 +117,9 @@ projects). Rejected exercises are logged; re-running is idempotent.
 ```bash
 ./target/release/selfed loop --time-budget 6h   # one supervised session
 # or fully automatic:
+cp systemd/*.timer systemd/*.service ~/.config/systemd/user/
+# adjust WorkingDirectory/ExecStart in selfed-loop.service if your repo
+# path differs from ~/projects/self-ed
 systemctl --user enable --now selfed-loop.timer
 ```
 

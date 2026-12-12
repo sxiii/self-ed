@@ -31,3 +31,6 @@ models/
 __pycache__/
 *.pyc
 .venv/
+
+# setup local overrides
+scripts/setup/env.local.sh

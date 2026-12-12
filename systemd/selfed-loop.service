@@ -6,5 +6,5 @@ After=network-online.target
 Type=oneshot
 WorkingDirectory=%h/projects/self-ed
 Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin
-ExecStart=/usr/bin/env uv run selfed loop
+ExecStart=%h/projects/self-ed/target/release/selfed loop
 TimeoutStartSec=12h
