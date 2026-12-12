@@ -228,6 +228,7 @@ pub struct NotifyCfg {
 }
 
 pub fn load(path: Option<&str>) -> Result<Config> {
+    load_dotenv();
     let default_path = Path::new(env!("CARGO_MANIFEST_DIR")).join("configs/default.yaml");
     let base: Value = serde_yaml::from_str(
         &std::fs::read_to_string(&default_path).context("reading default config")?,
@@ -272,6 +273,37 @@ fn deep_merge(base: Value, over: Value) -> Value {
             Value::Mapping(m)
         }
         (_, over) => over,
+    }
+}
+
+/// Load KEY=VALUE pairs from .env (repo root or $SELFED_DOTENV) into the
+/// process environment. Existing env vars win; comments (#) and blank lines
+/// are skipped. Lets the loop pick up API keys without shell exports.
+fn load_dotenv() {
+    let path = std::env::var("SELFED_DOTENV").unwrap_or_else(|_| ".env".into());
+    let Ok(content) = std::fs::read_to_string(&path) else {
+        return;
+    };
+    for line in content.lines() {
+        let line = line.trim();
+        if line.is_empty() || line.starts_with('#') {
+            continue;
+        }
+        let Some((k, v)) = line.split_once('=') else {
+            continue;
+        };
+        let k = k.trim();
+        let mut v = v.trim().to_string();
+        // strip matching quotes
+        if v.len() >= 2
+            && ((v.starts_with('"') && v.ends_with('"'))
+                || (v.starts_with('\'') && v.ends_with('\'')))
+        {
+            v = v[1..v.len() - 1].to_string();
+        }
+        if std::env::var(k).is_err() {
+            std::env::set_var(k, v);
+        }
     }
 }
 #[cfg(test)]

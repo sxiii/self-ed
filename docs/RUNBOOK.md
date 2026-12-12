@@ -102,8 +102,18 @@ Copy `configs/default.yaml`, set:
 - `trainer.base_model_hf` → path to safetensors base for QLoRA
 - `gate.speed.target_tok_s` → your deployment bar
 
-`.env`: `GEMINI_API_KEY=`, `GROQ_API_KEY=`, `OPENROUTER_API_KEY=`,
-`NTFY_TOPIC=` (optional notifications).
+API keys: put them in a `.env` file at the repo root (gitignored; loaded
+automatically at startup, existing env vars win):
+
+```
+GEMINI_API_KEY=
+GROQ_API_KEY=
+OPENROUTER_API_KEY=
+NTFY_TOPIC=          # optional notifications
+```
+
+Keys are optional: without them the loop simply skips external task
+generation and works on the seeded tasks.
 
 ## 4. Seed & first eval
 
