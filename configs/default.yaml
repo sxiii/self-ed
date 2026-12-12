@@ -5,12 +5,22 @@ paths:
   workdir: runs/work              # scratch: cargo projects, datasets, adapters
   models: models                  # GGUF + HF base models
 
-engine:                            # llama-server (OpenAI-compatible)
-  url: http://127.0.0.1:8081
+engine:                            # student: llama-server (OpenAI-compatible).
+  # On the XTX box this can also be a LAN URL to the laptop (RTX 3070 8GB),
+  # which runs the 3B student while the XTX serves the teacher.
+  url: http://127.0.0.1:18095
   api_key: ""
-  context: 8192
+  context: 32768
   # LoRA adapter currently served; "" = base model only
   lora: ""
+
+teacher:                           # big local model for task generation
+  # MAD-Engine serving Qwen4-35B-A3B (~300 tok/s on the XTX). Runs on the
+  # same host as the harness; the student engine may live elsewhere.
+  enabled: true
+  url: http://127.0.0.1:18090
+  api_key: ""
+  daily_limit: 2000                # local model, no external quota costs
 
 solver:
   samples_per_task: 4

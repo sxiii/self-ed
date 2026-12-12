@@ -80,7 +80,7 @@ enum Cmd {
     Promote { version: String },
     /// Run a mock inference server (dry-runs without a GPU)
     MockServer {
-        #[arg(long, default_value = "8081")]
+        #[arg(long, default_value = "18095")]
         port: u16,
         /// Probability that a known task gets its reference solution
         #[arg(long, default_value = "0.6")]
@@ -193,7 +193,7 @@ fn main() -> Result<()> {
         Cmd::Status => {
             let engine = engine::Engine::new(&cfg.engine);
             println!(
-                "engine {}: {}",
+                "student {}: {}",
                 cfg.engine.url,
                 if engine.healthy() {
                     "OK"
@@ -201,6 +201,14 @@ fn main() -> Result<()> {
                     "UNREACHABLE"
                 }
             );
+            match engine::teacher(&cfg) {
+                Some(t) => println!(
+                    "teacher {}: {}",
+                    cfg.teacher.url,
+                    if t.healthy() { "OK" } else { "UNREACHABLE" }
+                ),
+                None => println!("teacher: disabled"),
+            }
         }
     }
     Ok(())

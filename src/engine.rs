@@ -7,7 +7,20 @@ use std::time::Instant;
 use anyhow::{anyhow, Context, Result};
 use serde_json::{json, Value};
 
-use crate::config::EngineCfg;
+use crate::config::{Config, EngineCfg};
+
+/// Build a client for the teacher engine (e.g. MAD-Engine on another GPU/host),
+/// if configured. Returns None when disabled — callers fall back to external APIs.
+pub fn teacher(cfg: &Config) -> Option<Engine> {
+    if !cfg.teacher.enabled || cfg.teacher.url.trim().is_empty() {
+        return None;
+    }
+    Some(Engine::new(&EngineCfg {
+        url: cfg.teacher.url.clone(),
+        api_key: cfg.teacher.api_key.clone(),
+        context: 0,
+    }))
+}
 
 pub struct Engine {
     url: String,

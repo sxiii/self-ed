@@ -5,6 +5,7 @@ use anyhow::{Context, Result};
 use serde_json::{json, Value};
 
 use crate::config::{Config, ProviderCfg};
+use crate::engine;
 use crate::store::Store;
 use crate::types::{day_index, TaskIn, VerifierSpec};
 use crate::verifier::verify_admission;
@@ -28,6 +29,9 @@ pub fn generate_tasks(store: &Store, cfg: &Config) -> Result<u32> {
         .generator
         .new_tasks_per_day
         .saturating_sub(store.task_count(Some("llm_api"))? as u32);
+    // Local teacher (MAD-Engine, big model) first: unlimited local throughput,
+    // no external quota. External providers remain the fallback.
+    let teacher = engine::teacher(cfg);
     if target == 0 {
         return Ok(0);
     }
@@ -41,19 +45,47 @@ pub fn generate_tasks(store: &Store, cfg: &Config) -> Result<u32> {
                 .into()
         });
 
+    // Source list: local teacher first, then external API providers.
+    // `None` = teacher (only present when configured).
+    let mut sources: Vec<Option<&ProviderCfg>> = Vec::new();
+    if teacher.is_some() {
+        sources.push(None);
+    }
+    sources.extend(cfg.generator.providers.iter().map(Some));
+
     let mut admitted = 0u32;
-    'providers: for provider in &cfg.generator.providers {
+    'providers: for provider in &sources {
         if admitted >= target {
             break;
         }
-        while admitted < target && quota_allows(store, provider)? {
+        let (name, limit) = match provider {
+            None => ("teacher".to_string(), cfg.teacher.daily_limit as i64),
+            Some(p) => (p.name.clone(), p.daily_limit as i64),
+        };
+        while admitted < target && quota_allows(store, &name, limit)? {
             let prompt = format!("Focus area: {focus}. Generate one new task.");
-            let raw = match call_provider(provider, &prompt) {
-                Ok(r) => r,
-                Err(e) => {
-                    eprintln!("generator: provider {} skipped: {e:#}", provider.name);
-                    break 'providers; // quota or network issue: try next provider
+            let raw = match provider {
+                None => {
+                    let t = teacher.as_ref().expect("teacher presence checked");
+                    t.chat(
+                        serde_json::json!([
+                            {"role": "system", "content": GEN_SYSTEM},
+                            {"role": "user", "content": prompt},
+                        ]),
+                        1.0,
+                        cfg.solver.max_tokens.max(2048),
+                    )
+                    .map(|r| r.text)
+                    .map_err(|e| {
+                        eprintln!("generator: teacher unavailable: {e:#}");
+                        e
+                    })
                 }
+                Some(p) => call_provider(p, &prompt),
+            };
+            let raw = match raw {
+                Ok(r) => r,
+                Err(_) => break 'providers, // quota or network issue: try next source
             };
             let Some(t) = parse_task(&raw) else { continue };
             let task = TaskIn {
@@ -112,20 +144,20 @@ pub fn generate_tasks(store: &Store, cfg: &Config) -> Result<u32> {
                 continue;
             }
             store.add_task(&task)?;
-            bump_quota(store, provider)?;
+            bump_quota(store, &name)?;
             admitted += 1;
         }
     }
     Ok(admitted)
 }
 
-fn quota_allows(store: &Store, p: &ProviderCfg) -> Result<bool> {
-    let key = format!("gen_{}_{}", p.name, day_index());
-    Ok(store.get_state_i64(&key)? < p.daily_limit as i64)
+fn quota_allows(store: &Store, name: &str, limit: i64) -> Result<bool> {
+    let key = format!("gen_{name}_{}", day_index());
+    Ok(store.get_state_i64(&key)? < limit)
 }
 
-fn bump_quota(store: &Store, p: &ProviderCfg) -> Result<()> {
-    let key = format!("gen_{}_{}", p.name, day_index());
+fn bump_quota(store: &Store, name: &str) -> Result<()> {
+    let key = format!("gen_{name}_{}", day_index());
     let n = store.get_state_i64(&key)? + 1;
     store.set_state(&key, &n.to_string())
 }

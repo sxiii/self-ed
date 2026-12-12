@@ -27,8 +27,8 @@ BUILD_VULKAN="${BUILD_VULKAN:-0}"            # 1 = also build Vulkan backend for
 LLAMA_JOBS="${LLAMA_JOBS:-$(nproc)}"
 
 # --- Server ------------------------------------------------------------------
-PORT="${PORT:-8081}"
-CTX="${CTX:-8192}"
+PORT="${PORT:-18095}"
+CTX="${CTX:-32768}"
 NGL="${NGL:-999}"
 
 # Load local overrides if present

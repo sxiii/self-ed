@@ -70,7 +70,7 @@ cmake -B build-vk -DGGML_VULKAN=ON -DCMAKE_BUILD_TYPE=Release
 Recommended runtime flags (both backends):
 
 ```bash
-llama-server -m model.gguf --port 8081 -c 8192 -ngl 999 \
+llama-server -m model.gguf --port 18095 -c 32768 -ngl 999 \
   --flash-attn on --cache-type-k q8_0 --cache-type-v q8_0
 ```
 
@@ -84,10 +84,30 @@ Smoke test:
 
 ```bash
 ./build/bin/llama-server -m models/qwen2.5-coder-7b-instruct-q4_k_m.gguf \
-  --port 8081 -c 8192 -ngl 999 --flash-attn on \
+  --port 18095 -c 32768 -ngl 999 --flash-attn on \
   --cache-type-k q8_0 --cache-type-v q8_0
-curl -s localhost:8081/v1/chat/completions -d '{"messages":[{"role":"user","content":"hi"}]}'
+curl -s localhost:18095/v1/chat/completions -d '{"messages":[{"role":"user","content":"hi"}]}'
 ```
+
+### Teacher / student split (MAD-Engine)
+
+The XTX (24 GB) is fully occupied by MAD-Engine serving Qwen4-35B-A3B
+(~300 tok/s, port 18090). The small student does not fit alongside it, so run
+the student on a second device — e.g. a laptop with an RTX 3070 8 GB:
+Qwen2.5-Coder-3B Q4_K_M (~2.3 GB) + 32K KV q8 (~1.5 GB) fits easily.
+
+In `configs/default.yaml` (or the host override):
+
+```yaml
+engine:                      # student, on the laptop
+  url: http://<laptop-lan-ip>:18095
+teacher:                     # MAD-Engine on the XTX, same host as harness
+  enabled: true
+  url: http://127.0.0.1:18090
+```
+
+The generator uses the teacher first (external APIs remain the fallback).
+Check both endpoints with `selfed status`.
 
 Recommended starters (all fit 24 GB with LoRA training headroom in 4-bit):
 - Solver/candidate: `Qwen2.5-Coder-7B-Instruct` Q4_K_M (GGUF) + base safetensors

@@ -6,7 +6,7 @@
 #   scripts/run_server.sh --vulkan            # Vulkan backend (A/B)
 #   scripts/run_server.sh --lora PATH         # serve with a LoRA adapter
 #   scripts/run_server.sh --model PATH        # explicit GGUF path
-#   scripts/run_server.sh --port 8082 --ctx 4096
+#   scripts/run_server.sh --port 18095 --ctx 32768
 set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/setup/env.sh"
 

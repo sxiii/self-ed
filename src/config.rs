@@ -11,6 +11,7 @@ use serde_yaml::Value;
 pub struct Config {
     pub paths: Paths,
     pub engine: EngineCfg,
+    pub teacher: TeacherCfg,
     pub solver: SolverCfg,
     pub generator: GeneratorCfg,
     pub verification: VerificationCfg,
@@ -41,9 +42,34 @@ pub struct EngineCfg {
 impl Default for EngineCfg {
     fn default() -> Self {
         Self {
-            url: "http://127.0.0.1:8081".into(),
+            url: "http://127.0.0.1:18095".into(),
             api_key: String::new(),
-            context: 8192,
+            context: 32768,
+        }
+    }
+}
+
+/// Teacher engine: a big local model (e.g. MAD-Engine serving Qwen4-35B-A3B)
+/// used for task generation/curation. The student (`engine`) is solved/evaled
+/// separately and may live on another machine. Disabled by default; when
+/// `enabled` is false or `url` empty, the generator falls back to external
+/// API providers.
+#[derive(Debug, Deserialize, Clone)]
+#[serde(default)]
+pub struct TeacherCfg {
+    pub enabled: bool,
+    pub url: String,
+    pub api_key: String,
+    pub daily_limit: u32,
+}
+
+impl Default for TeacherCfg {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            url: String::new(),
+            api_key: String::new(),
+            daily_limit: 2000,
         }
     }
 }
