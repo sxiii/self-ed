@@ -2,6 +2,7 @@
 Description=self-ed DPO/ORPO phase (runs after the overnight SFT run)
 
 [Service]
+KillMode=process
 Type=oneshot
 WorkingDirectory=%h/projects/self-ed
 ExecStart=%h/projects/self-ed/scripts/dpo-phase.sh

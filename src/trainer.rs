@@ -91,9 +91,20 @@ pub fn train(
         .with_context(|| format!("copying dataset into {}/lf-data", cfg.paths.workdir))?;
     // build_dataset emits sharegpt records: {"conversations": [{"from": "human"|"gpt", "value": ...}]}
     // preference records are alpaca-style {prompt, chosen, rejected}; LLaMA-Factory
-    // loads them under stage="rm", hence ranking=true.
+    // loads them under stage="rm", hence ranking=true. The column map is explicit
+    // because LLaMA-Factory's alpaca defaults are prompt="instruction" and
+    // chosen/rejected=None; specifying `columns` resets every unlisted column to
+    // None, so all three we use must be listed.
     let info = if pref {
-        json!({"selfed_pref": {"file_name": file_name, "ranking": true}})
+        json!({"selfed_pref": {
+            "file_name": file_name,
+            "ranking": true,
+            "columns": {
+                "prompt": "prompt",
+                "chosen": "chosen",
+                "rejected": "rejected"
+            }
+        }})
     } else {
         json!({"selfed_pool": {
             "file_name": file_name,
