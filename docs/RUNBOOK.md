@@ -27,15 +27,40 @@ external `llamafactory-cli` training tool (like docker and llama.cpp).
 
 ```bash
 git clone https://github.com/ggml-org/llama.cpp && cd llama.cpp
-cmake -B build -DGGML_HIP=ON -DAMDGPU_TARGETS=gfx1100
+cmake -B build -DGGML_HIP=ON -DAMDGPU_TARGETS=gfx1100 \
+  -DCMAKE_BUILD_TYPE=Release -DGGML_HIP_LTO=ON
 cmake --build build --config Release -j
 ```
+
+**Backend choice on gfx1100 (7900 XTX):** the historic "ROCm slower than
+Vulkan" regression (ggml-org/llama.cpp#20934, caused by `617db24`) was fixed
+in March 2026 — use recent mainline. RDNA3 Vulkan decode can still compete or
+win, so build a second binary with `-DGGML_VULKAN=ON` and pick by numbers:
+
+```bash
+cmake -B build-vk -DGGML_VULKAN=ON -DCMAKE_BUILD_TYPE=Release
+./build/bin/llama-bench -m model.gguf   # run on both, compare tg vs pp
+```
+
+Recommended runtime flags (both backends):
+
+```bash
+llama-server -m model.gguf --port 8081 -c 8192 -ngl 999 \
+  --flash-attn on --cache-type-k q8_0 --cache-type-v q8_0
+```
+
+**Optional later:** `SelfRef/llama.cpp-rdna` fork adds ROCmFPx weight formats
+(`Q4_0_ROCMFP4` etc.) that stock llama.cpp cannot load — ~33-38% faster decode
+for 27B-class models on this card at ~2.4 GB less VRAM (+~4% perplexity).
+The harness talks plain HTTP to the engine, so swapping builds costs nothing,
+but verify LoRA hot-swap (`--lora`) support in any fork before switching.
 
 Smoke test:
 
 ```bash
 ./build/bin/llama-server -m models/qwen2.5-coder-7b-instruct-q4_k_m.gguf \
-  --port 8081 -c 8192 --flash-attn on
+  --port 8081 -c 8192 -ngl 999 --flash-attn on \
+  --cache-type-k q8_0 --cache-type-v q8_0
 curl -s localhost:8081/v1/chat/completions -d '{"messages":[{"role":"user","content":"hi"}]}'
 ```
 
