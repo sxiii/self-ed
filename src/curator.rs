@@ -293,7 +293,7 @@ mod tests {
                         Some(code),
                         1.0,
                         10.0,
-                        (i as i64) < npass,
+                        i < npass,
                         &serde_json::json!({}),
                     )
                     .unwrap();
