@@ -14,12 +14,14 @@ XTX host.
 ## 1. Install
 
 ```bash
-uv sync                      # installs selfed + deps
-# ROCm pytorch (pick the combo matching your ROCm version):
+cargo build --release          # single binary, no Python needed
+# ROCm pytorch + LLaMA-Factory are needed ONLY for the training step:
 uv pip install torch --index-url https://download.pytorch.org/whl/rocm6.1
-# LLaMA-Factory (trainer):
 uv pip install "llamafactory[torch,metrics]"
 ```
+
+The harness itself is pure Rust; Python exists on the box solely as the
+external `llamafactory-cli` training tool (like docker and llama.cpp).
 
 ## 2. llama.cpp (inference engine)
 
@@ -56,30 +58,38 @@ Copy `configs/default.yaml`, set:
 ## 4. Seed & first eval
 
 ```bash
-uv run selfed seed            # pull Exercism/HumanEval seeds into SQLite
-uv run selfed eval --role incumbent   # baseline numbers on holdout
+./target/release/selfed seed --exercism   # built-ins + Exercism track (~96 tasks)
+./target/release/selfed eval --suite holdout_rust   # baseline numbers
 ```
+
+Note: `seed --exercism` runs each exercise's reference through the verifier
+before admitting it — expect a few minutes on first run (compiles ~100 small
+projects). Rejected exercises are logged; re-running is idempotent.
 
 ## 5. Run the loop
 
 ```bash
-uv run selfed loop --time-budget 6h      # one supervised session
+./target/release/selfed loop --time-budget 6h   # one supervised session
 # or fully automatic:
 systemctl --user enable --now selfed-loop.timer
 ```
 
-Daily: check the ntfy notification / `uv run selfed report`.
+Daily: check the ntfy notification / `./target/release/selfed report`.
 
 ## 6. Training (automatic or manual)
 
 The loop triggers `selfed train` every `train_every_iters`. Manual:
 
 ```bash
-uv run selfed build-dataset --out runs/ds_v3.jsonl
-uv run selfed train --config configs/training/qlora_7900xtx.yaml \
-  --dataset runs/ds_v3.jsonl
-uv run selfed gate --candidate runs/adapters_v3
+./target/release/selfed train                      # curate + dataset + QLoRA
+./target/release/selfed gate --candidate m_vN      # adopt or reject
 ```
+
+Verification backend: `verification.backend` is `auto` (docker if available,
+else native). On this host keep it on docker — `native` is an unsandboxed dev
+fallback only. Exercises with crates.io dependencies fail admission inside the
+no-network sandbox; either vendor deps into the sandbox image or accept the
+skips (logged).
 
 Known ROCm quirks to pin down once and record here:
 - `bitsandbytes` needs the ROCm build; verify `python -c "import bitsandbytes"`
@@ -93,5 +103,5 @@ Known ROCm quirks to pin down once and record here:
 Every checkpoint is registered; never delete in place:
 
 ```bash
-uv run selfed promote <version_id>   # re-point `current`
+./target/release/selfed promote m_vN   # re-point `current`
 ```

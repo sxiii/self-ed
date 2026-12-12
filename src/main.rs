@@ -1,0 +1,207 @@
+//! CLI entry point: selfed <command>.
+
+use anyhow::Result;
+use clap::{Parser, Subcommand};
+
+mod config;
+mod curator;
+mod engine;
+mod eval;
+mod gate;
+mod generator;
+mod loop_runner;
+mod mock_server;
+mod notify;
+mod seed;
+mod solver;
+mod store;
+mod trainer;
+mod types;
+mod verifier;
+
+#[derive(Parser)]
+#[command(
+    name = "selfed",
+    about = "Self-improving training harness for small models"
+)]
+struct Cli {
+    /// Config YAML override (merged over configs/default.yaml)
+    #[arg(short, long)]
+    config: Option<String>,
+    #[command(subcommand)]
+    cmd: Cmd,
+}
+
+#[derive(Subcommand)]
+enum Cmd {
+    /// Import built-in seed/holdout tasks
+    Seed {
+        /// Also import Exercism Rust practice exercises (verifier-first)
+        #[arg(long)]
+        exercism: bool,
+    },
+    /// Run the autonomous loop (generate -> solve -> verify -> [train -> gate])
+    Loop {
+        /// Wall-clock budget for this run (seconds)
+        #[arg(long)]
+        time_budget: Option<u64>,
+    },
+    /// Evaluate a model version on a suite
+    Eval {
+        /// holdout_rust | legacy | speed
+        #[arg(long, default_value = "holdout_rust")]
+        suite: String,
+        /// Model version (default: current)
+        #[arg(long)]
+        model: Option<String>,
+    },
+    /// Curate trajectories into the training pool
+    Curate,
+    /// Curate + build the training dataset (without launching training)
+    Dataset,
+    /// Build dataset + run one QLoRA job
+    Train,
+    /// Run the evaluation gate on a candidate
+    Gate {
+        #[arg(long)]
+        candidate: String,
+    },
+    /// Register an externally-trained checkpoint (no training run)
+    Register {
+        version: String,
+        #[arg(long, default_value = "lora")]
+        kind: String,
+        #[arg(long)]
+        path: String,
+        #[arg(long)]
+        parent: Option<String>,
+    },
+    /// Re-point `current` to a registered version (rollback/forward)
+    Promote { version: String },
+    /// Run a mock inference server (dry-runs without a GPU)
+    MockServer {
+        #[arg(long, default_value = "8081")]
+        port: u16,
+        /// Probability that a known task gets its reference solution
+        #[arg(long, default_value = "0.6")]
+        pass_rate: f64,
+    },
+    /// Print state summary
+    Report,
+    /// Show engine + DB status
+    Status,
+}
+
+fn main() -> Result<()> {
+    let cli = Cli::parse();
+    let cfg = config::load(cli.config.as_deref())?;
+
+    match cli.cmd {
+        Cmd::Seed { exercism } => {
+            let store = store::Store::open(&cfg.paths.db)?;
+            let n = seed::seed_all(&store)?;
+            let mut total = n;
+            if exercism {
+                total += seed::seed_exercism(&store, &cfg)?;
+            }
+            println!("seeded {total} tasks");
+        }
+        Cmd::Loop { time_budget } => {
+            let mut l = loop_runner::Loop::new(cfg)?;
+            l.run(time_budget)?;
+        }
+        Cmd::Eval { suite, model } => {
+            let store = store::Store::open(&cfg.paths.db)?;
+            let current = store.current_version()?;
+            let model = model
+                .unwrap_or_else(|| current.map(|c| c.version).unwrap_or_else(|| "base".into()));
+            let engine = engine::Engine::new(&cfg.engine);
+            let metrics = eval::eval_suite(&engine, &store, &cfg, &suite, &model)?;
+            println!("{}", serde_json::to_string_pretty(&metrics)?);
+        }
+        Cmd::Curate => {
+            let store = store::Store::open(&cfg.paths.db)?;
+            let ids = curator::curate(&store, &cfg)?;
+            println!("curated {} trajectories", ids.len());
+        }
+        Cmd::Dataset => {
+            let store = store::Store::open(&cfg.paths.db)?;
+            curator::curate(&store, &cfg)?;
+            let (version, path, n) = curator::build_dataset(&store, &cfg)?;
+            println!("dataset {version}: {n} examples -> {path}");
+        }
+        Cmd::Train => {
+            let store = store::Store::open(&cfg.paths.db)?;
+            let meta = trainer::train(&store, &cfg, None)?;
+            println!("{}", serde_json::to_string_pretty(&meta)?);
+        }
+        Cmd::Gate { candidate } => {
+            let store = store::Store::open(&cfg.paths.db)?;
+            let engine = engine::Engine::new(&cfg.engine);
+            let report = gate::run_gate(&engine, &store, &cfg, &candidate)?;
+            println!("{}", gate::format_report(&report));
+        }
+        Cmd::Register {
+            version,
+            kind,
+            path,
+            parent,
+        } => {
+            let store = store::Store::open(&cfg.paths.db)?;
+            store.add_model_version(
+                &version,
+                &kind,
+                &path,
+                parent.as_deref(),
+                None,
+                &serde_json::json!({"registered": true}),
+            )?;
+            println!("registered {version} ({kind}) at {path}");
+        }
+        Cmd::Promote { version } => {
+            let store = store::Store::open(&cfg.paths.db)?;
+            store.set_version_status(&version, "current", None)?;
+            println!("promoted {version}");
+        }
+        Cmd::MockServer { port, pass_rate } => {
+            let store = store::Store::open(&cfg.paths.db)?;
+            let server = mock_server::MockServer::from_store(&store, port, pass_rate)?;
+            server.run()?;
+        }
+        Cmd::Report => {
+            let store = store::Store::open(&cfg.paths.db)?;
+            println!(
+                "tasks: {} active ({} llm_api, {} seed)",
+                store.task_count(None)?,
+                store.task_count(Some("llm_api"))?,
+                store.task_count(Some("seed"))?
+            );
+            let current = store.current_version()?;
+            println!(
+                "current model: {}",
+                current
+                    .map(|c| c.version)
+                    .unwrap_or_else(|| "(none)".into())
+            );
+            let iter_count = store.get_state("iter_count")?.unwrap_or_else(|| "0".into());
+            let train_failures = store
+                .get_state("train_failures")?
+                .unwrap_or_else(|| "0".into());
+            println!("iteration count: {iter_count}");
+            println!("train failures: {train_failures}");
+        }
+        Cmd::Status => {
+            let engine = engine::Engine::new(&cfg.engine);
+            println!(
+                "engine {}: {}",
+                cfg.engine.url,
+                if engine.healthy() {
+                    "OK"
+                } else {
+                    "UNREACHABLE"
+                }
+            );
+        }
+    }
+    Ok(())
+}

@@ -140,9 +140,11 @@ the one the curator keeps.
 
 ### 6. Trainer
 
-- Backend: **LLaMA-Factory** (QLoRA, 4-bit NF4 + bfloat16, ROCm torch build).
-  LLaMA-Factory is chosen because it is maintained, config-driven, and
-  survives ROCm version drift better than hand-rolled scripts.
+- Backend: **LLaMA-Factory** (QLoRA, 4-bit NF4 + bfloat16, ROCm torch build),
+  invoked as an external subprocess (`llamafactory-cli train`). The harness
+  is pure Rust; Python exists on the host only as this pinned external tool.
+  A pure-Rust `candle` backend (bf16 LoRA, for the ≤3B student) is a
+  reserved config slot (`trainer.backend`).
 - Target: 7–8B class models fit 4-bit QLoRA on 24 GB with seq len 2048–4096
   at conservative batch/grad-accum. Configs live in `configs/training/`.
 - Cadence: training triggers every `train_every_iters` orchestrator
@@ -191,6 +193,7 @@ optimization axis:
 
 ## Automation & supervision
 
+- Implementation: single Rust binary (`cargo build --release`), SQLite state.
 - Entry point: `selfed loop` — idempotent, resumes from SQLite state.
 - Scheduling: systemd timer (daily) or cron; each run does as many
   generate/solve/verify iterations as fit its time budget, trains when due.

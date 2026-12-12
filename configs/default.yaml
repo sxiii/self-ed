@@ -36,6 +36,9 @@ generator:
   self_generation: false          # STaR-style; enable only after first gate pass
 
 verification:
+  # docker | native | auto — native is an unsandboxed dev fallback (no docker);
+  # production (XTX host) must use docker.
+  backend: auto
   docker_image: rust:1-sandbox   # built by scripts/sandbox.Dockerfile
   cargo_test_timeout_s: 90
   run_clippy: true
@@ -52,6 +55,9 @@ training:
   enabled: true
   train_every_iters: 20
   config: configs/training/qlora_7900xtx.yaml
+  # llamafactory (subprocess, QLoRA 4-bit) | candle (TODO: pure-Rust bf16 LoRA
+  # for the <=3B student track)
+  backend: llamafactory
   max_consecutive_failures: 2    # pause trainer after this many failed runs
 
 gate:
