@@ -1,0 +1,38 @@
+# LLaMA-Factory QLoRA config tuned for Radeon 7900 XTX (24 GB, ROCm).
+# Consumed by `selfed train`, which shells out to `llamafactory-cli train`.
+# Paths with {dataset} / {output_dir} are substituted at launch time.
+
+model_name_or_path: models/base-hf        # safetensors base (e.g. Qwen2.5-Coder-7B-Instruct)
+stage: sft
+do_train: true
+finetuning_type: lora
+lora_rank: 16
+lora_alpha: 32
+lora_target: all
+quantization_bit: 4
+quantization_method: bitsandbytes
+quantization_type: nf4
+double_quantization: true
+bf16: true
+
+dataset: selfed_pool
+template: qwen                            # match your base model
+dataset_dir: runs/lf-data
+
+cutoff_len: 3072
+max_samples: 20000
+overwrite_cache: true
+
+per_device_train_batch_size: 2
+gradient_accumulation_steps: 8
+learning_rate: 1.0e-4
+num_train_epochs: 2.0
+lr_scheduler_type: cosine
+warmup_ratio: 0.05
+logging_steps: 10
+save_steps: 200
+save_total_limit: 3
+
+output_dir: runs/adapters
+plot_loss: true
+report_to: none

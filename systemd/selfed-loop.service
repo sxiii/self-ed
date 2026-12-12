@@ -1,0 +1,10 @@
+[Unit]
+Description=self-ed autonomous training loop (one run)
+After=network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=%h/projects/self-ed
+Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin
+ExecStart=/usr/bin/env uv run selfed loop
+TimeoutStartSec=12h

@@ -1,0 +1,70 @@
+# self-ed default configuration. Copy and adjust for your host.
+
+paths:
+  db: runs/selfed.sqlite          # state store (tasks, trajectories, versions)
+  workdir: runs/work              # scratch: cargo projects, datasets, adapters
+  models: models                  # GGUF + HF base models
+
+engine:                            # llama-server (OpenAI-compatible)
+  url: http://127.0.0.1:8081
+  api_key: ""
+  context: 8192
+  # LoRA adapter currently served; "" = base model only
+  lora: ""
+
+solver:
+  samples_per_task: 4
+  temperature: 0.7
+  max_tokens: 2048
+
+generator:
+  # Free-tier external APIs for task generation/mutation. Keys read from env.
+  providers:
+    - name: gemini
+      env_key: GEMINI_API_KEY
+      model: gemini-2.0-flash
+      daily_limit: 300
+    - name: groq
+      env_key: GROQ_API_KEY
+      model: llama-3.3-70b-versatile
+      daily_limit: 200
+    - name: openrouter
+      env_key: OPENROUTER_API_KEY
+      model: deepseek/deepseek-chat:free
+      daily_limit: 100
+  new_tasks_per_day: 40           # cap on admitted (verified-runnable) tasks
+  self_generation: false          # STaR-style; enable only after first gate pass
+
+verification:
+  docker_image: rust:1-sandbox   # built by scripts/sandbox.Dockerfile
+  cargo_test_timeout_s: 90
+  run_clippy: true
+  allow_reference_llm: false     # weakest verifier; off by default
+
+curator:
+  dedup_jaccard: 0.8
+  replay_ratio: 0.4              # share of each training set from history
+  domain_caps: {rust_code: 60, rust_docs: 15, linux: 15, math: 10}  # % per domain
+  min_pass_rate: 0.15            # drop tasks solved by ~everyone (no signal)
+  max_pass_rate: 0.95
+
+training:
+  enabled: true
+  train_every_iters: 20
+  config: configs/training/qlora_7900xtx.yaml
+  max_consecutive_failures: 2    # pause trainer after this many failed runs
+
+gate:
+  min_gain_pass1: 1.0            # points on holdout pass@1 required to adopt
+  max_regression: 0.0            # allowed drop on legacy suite (points)
+  speed:
+    benchmark_prompt_tokens: 512
+    benchmark_decode_tokens: 256
+    target_tok_s: 100            # realistic 7-8B bar; set 400+ for 3B student
+
+loop:
+  iterations_per_run: 50         # max generate/solve/verify cycles per invocation
+  time_budget_s: 21600           # also bounded by wall time
+
+notify:
+  ntfy_topic: ""                 # optional; e.g. https://ntfy.sh/your-topic
